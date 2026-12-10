@@ -66,10 +66,11 @@ All extend `ApiException` (`status()`, `code()`, `body()`, `details()`), which e
 
 ## Retries
 
-429 and 5xx responses are retried up to 3 times (`maxRetries`). `Retry-After` is honored; otherwise exponential
-backoff with jitter. Plan gates (`PLAN_READ_ONLY`, `FEATURE_NOT_AVAILABLE`, `MAX_*_REACHED`) are never retried,
-and a `Retry-After` longer than `maxRetryWait` (default 60 s) is thrown instead of waited out. Network errors are
-retried for GET only, because writes are not idempotent.
+Up to 3 retries (`maxRetries`), honoring `Retry-After`, otherwise exponential backoff with jitter:
+
+- 429 is retried on any method, except plan gates (`PLAN_READ_ONLY`, `FEATURE_NOT_AVAILABLE`, `MAX_*_REACHED`).
+- 5xx and network errors are retried only for GET and HEAD, never for POST, PUT, PATCH or DELETE (writes are not idempotent).
+- A `Retry-After` longer than `maxRetryWait` (default 60 s) is thrown instead of waited out.
 
 ## Webhooks
 

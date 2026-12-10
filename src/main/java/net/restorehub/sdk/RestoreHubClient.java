@@ -130,8 +130,8 @@ public final class RestoreHubClient extends GeneratedClient {
             try {
                 res = http.send(req, HttpResponse.BodyHandlers.ofString());
             } catch (IOException e) {
-                // Writes are not idempotent (AGENTS.md): only GETs are retried after a network error.
-                if (method.equals("GET") && attempt < maxRetries) {
+                // Writes are not idempotent (AGENTS.md): only GET/HEAD are retried after a network error.
+                if (idempotent(method) && attempt < maxRetries) {
                     pause(backoff(attempt));
                     continue;
                 }
@@ -143,7 +143,7 @@ public final class RestoreHubClient extends GeneratedClient {
             int status = res.statusCode();
             if (status < 300) return parse(res.body());
             ApiException err = ApiException.from(status, parse(res.body()), res.headers().firstValue("Retry-After").orElse(null));
-            if (attempt < maxRetries && retryable(err)) {
+            if (attempt < maxRetries && retryable(err, method)) {
                 Duration wait = err.retryAfter() != null ? err.retryAfter() : backoff(attempt);
                 if (wait.compareTo(maxRetryWait) <= 0) {
                     pause(wait);
@@ -154,8 +154,13 @@ public final class RestoreHubClient extends GeneratedClient {
         }
     }
 
-    private static boolean retryable(ApiException e) {
-        if (e.status() >= 500) return true;
+    private static boolean idempotent(String method) {
+        return method.equals("GET") || method.equals("HEAD");
+    }
+
+    /** 429 (not plan gates) on any method; 5xx only on GET/HEAD. Same rules in every Restore Hub SDK. */
+    private static boolean retryable(ApiException e, String method) {
+        if (e.status() >= 500) return idempotent(method);
         return e.status() == 429 && (e.code() == null || !NO_RETRY_CODES.contains(e.code()));
     }
 

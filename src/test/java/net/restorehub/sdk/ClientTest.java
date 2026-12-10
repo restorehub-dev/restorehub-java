@@ -55,6 +55,28 @@ class ClientTest {
     }
 
     @Test
+    void postWith503IsNotRetried() {
+        stub.reply(503, "{\"error\":\"down\"}");
+        assertThrows(ServerException.class, () -> client.servers().create(Map.of()));
+        assertEquals(1, stub.requests.size());
+    }
+
+    @Test
+    void getWith503IsRetried() {
+        stub.reply(503, "{\"error\":\"down\"}").reply(200, "{}");
+        client.account().get();
+        assertEquals(2, stub.requests.size());
+    }
+
+    @Test
+    void postWith429IsRetried() {
+        stub.reply(429, "{\"error\":\"slow\"}", Map.of("Retry-After", "1")).reply(201, "{}");
+        client.servers().create(Map.of());
+        assertEquals(2, stub.requests.size());
+        assertEquals(Duration.ofSeconds(1), sleeps.get(0));
+    }
+
+    @Test
     void givesUpAfterMaxRetries() {
         for (int i = 0; i < 4; i++) stub.reply(500, "{\"error\":\"boom\"}");
         ServerException e = assertThrows(ServerException.class, () -> client.account().get());
